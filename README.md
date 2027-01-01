@@ -1,6 +1,6 @@
 # GH-on-CF
 
-单文件 Cloudflare Worker，用于把 GitHub 资源代理到自己的域名。只需部署 `index.js`，不依赖 D1、KV 或 Durable Object。
+Cloudflare Worker，用于把 GitHub 资源代理到自己的域名。前端首页在独立的 `home.html`，后端逻辑在 `index.js`，由 Wrangler 打包成单个 Worker 部署，不依赖 D1、KV 或 Durable Object。
 
 ## 与原项目的对比
 
@@ -19,13 +19,13 @@
 | Range 与并发分段 | 单连接透传 | ✅ 缓存命中直接 206；单连接客户端在 Worker 内并发分段回源，失败自动回退 |
 | 保留 `Content-Length` | 透传 | ✅ `FixedLengthStream`，并加 `x-ghp-length` 等辅助头 |
 | Azure SAS 跳转 | ❌ 跟随跳转时仍带原请求头，可能 401 | ✅ 落到 `*.blob.core.windows.net` 时去掉 Authorization / Cookie |
-| 首页 | 外部 `ASSET_URL` 托管 | 内嵌在 `index.js` 里 |
-| 部署形式 | Workers 粘贴、Snippets | 单文件 Worker：Git 集成、粘贴、Wrangler |
-| 体积 | `workers.js` 约 6KB | `index.js` 约 34KB（压缩后） |
+| 首页 | 外部 `ASSET_URL` 托管 | 独立 `home.html`，Wrangler 打包进 Worker |
+| 部署形式 | Workers 粘贴、Snippets | Git 集成、Wrangler |
+| 体积 | `workers.js` 约 6KB | 源码 `index.js` 约 48KB + `home.html` 约 16KB；打包上传约 54KB（gzip 约 14KB） |
 
 取舍：
 
-- 首页内嵌让 `index.js` 体积更大，换来只需部署一个文件。
+- 首页拆在独立 `home.html`，便于单独维护；部署时由 Wrangler 打包，仍只上传一个 Worker。控制台直贴 `index.js` 的方式不再可用，建议用 Git 集成或 Wrangler。
 - Worker 侧 Token 只在客户端未带 Authorization 时注入；共享 Token 意味着知道链接就能访问对应的私有资源。
 - 私有 Pages、私有仓库网页和 npm registry 仍不支持，见[已知限制](#已知限制)。
 
@@ -62,19 +62,11 @@
 
 仓库已包含 `wrangler.toml`，入口指定为 `index.js`，不需要在面板里手动填写入口。若改动 Worker 名称，要同步修改 `wrangler.toml` 的 `name`，否则 Workers Builds 会因名称不一致失败。
 
+`index.js` 通过 `import HOME_HTML from './home.html'` 引入首页，`npx wrangler deploy` 会自动打包，无需额外构建命令。
+
 可选配置仍在 Worker 的 **Settings** 中：**Variables and Secrets** 添加 `GITHUB_TOKEN`，**Domains & Routes** 添加 `Custom Domain`。
 
-## 部署方式二：Cloudflare 控制台直接粘贴
-
-1. 登录 Cloudflare Dashboard，进入 **Workers & Pages** → **Create** → **Create Worker**。
-2. 给 Worker 起名（例如 `gh-on-cf`），先完成创建。
-3. 点击 **Edit code**，把编辑器内容全部替换为仓库里的 `index.js`，然后点击 **Deploy**。
-4. 可选：在 **Settings** → **Variables and Secrets** 中添加 Secret，名称为 `GITHUB_TOKEN`，值为 GitHub Token。
-5. 可选：在 **Settings** → **Domains & Routes** 中点击 **Add**，绑定 `Custom Domain`（例如 `ghp.example.com`）或 `Route`。
-
-Worker 不需要配置 KV、D1、Durable Object；不接 Git 时直接粘贴 `index.js` 即可。
-
-## 部署方式三：本地 Wrangler
+## 部署方式二：本地 Wrangler
 
 在仓库根目录执行：
 
@@ -105,6 +97,7 @@ Token 是 Worker 的全局绑定，客户端未提供 Authorization 时由 Worke
 
 编辑 `index.js` 顶部的 `Config` 和常量即可：
 
+- 首页 HTML 在 `home.html`，其中的 `{host}` 会替换为当前代理主机名。
 - `PREFIX`：默认 `/`。若自定义路由为 `example.com/gh/*`，改为 `/gh/`。
 - `PAGES_CUSTOM_HOSTS`：需要代理的公开 Pages 自定义域名白名单，写小写主机名；`*.github.io` 无需列出。
 - `Config.cache`：Cache API 缓存开关与各类型缓存秒数。
@@ -187,4 +180,4 @@ curl -s -r 0-99 -o /dev/null -w '%{http_code} %{size_download}\n' \
 
 ## 来源
 
-实现思路与灵感参考 [hubporg/CF-GitHub-Proxy](https://github.com/hubporg/CF-GitHub-Proxy)（MIT，Copyright (c) 2025 Geekertao，源自 [hunshcn/gh-proxy](https://github.com/hunshcn/gh-proxy)，MIT，Copyright (c) 2020 hunshcn）；当前代码为单文件重写版本，上游项目仍沿用各自原许可。
+实现思路与灵感参考 [hubporg/CF-GitHub-Proxy](https://github.com/hubporg/CF-GitHub-Proxy)（MIT，Copyright (c) 2025 Geekertao，源自 [hunshcn/gh-proxy](https://github.com/hunshcn/gh-proxy)，MIT，Copyright (c) 2020 hunshcn）；当前代码为前端与逻辑拆分、由 Wrangler 打包的重写版本，上游项目仍沿用各自原许可。

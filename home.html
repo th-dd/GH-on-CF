@@ -1,0 +1,446 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="th-dd 的 GitHub 资源加速站，基于 Cloudflare Workers。">
+  <title>GitHub 资源加速 · th-dd</title>
+  <style>
+    :root {
+      --bg-primary: #1a1a1a;
+      --bg-card: #141414a6;
+      --bg-card-inner: #28282880;
+      --text-primary: #fff;
+      --text-secondary: #ccc;
+      --text-muted: #888;
+      --border-color: #ffffff1a;
+      --overlay-color: #00000026;
+      --bg-blur: 3px;
+      --card-blur: 8px;
+      --accent: #a589e1;
+      --accent-hover: #bca3ef;
+      --code-bg: #0d0d0dcc;
+      --shadow: 0 8px 32px rgba(0, 0, 0, 0.35);
+    }
+    :root.light {
+      --bg-primary: #f0f0f0;
+      --bg-card: #ffffffd9;
+      --bg-card-inner: #e6e6e6cc;
+      --text-primary: #1a1a1a;
+      --text-secondary: #444;
+      --text-muted: #777;
+      --border-color: #0000001a;
+      --overlay-color: #ffffff4d;
+      --bg-blur: 3px;
+      --card-blur: 8px;
+      --shadow: 0 8px 32px rgba(0, 0, 0, 0.1);
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", Roboto, sans-serif;
+      line-height: 1.65;
+      color: var(--text-primary);
+      background: var(--bg-primary);
+      transition: background 0.25s ease, color 0.25s ease;
+    }
+    .background-image {
+      position: fixed;
+      top: 0;
+      left: 0;
+      z-index: 0;
+      width: 100%;
+      height: 100%;
+      background-image: url(https://api.yppp.net/api);
+      background-position: 50%;
+      background-repeat: no-repeat;
+      background-size: cover;
+      filter: blur(var(--bg-blur));
+      transform: scale(1.02);
+      will-change: filter;
+    }
+    .background-overlay {
+      position: fixed;
+      top: 0;
+      left: 0;
+      z-index: 1;
+      width: 100%;
+      height: 100%;
+      background: var(--overlay-color);
+    }
+    .wrap {
+      position: relative;
+      z-index: 2;
+      max-width: 860px;
+      margin: 0 auto;
+      padding: 56px 20px 48px;
+    }
+    .theme-toggle {
+      position: fixed;
+      top: 16px;
+      right: 16px;
+      z-index: 10;
+      width: 40px;
+      height: 40px;
+      display: grid;
+      place-items: center;
+      border: 1px solid var(--border-color);
+      border-radius: 12px;
+      background: var(--bg-card);
+      color: var(--text-primary);
+      cursor: pointer;
+      backdrop-filter: blur(var(--card-blur));
+      box-shadow: var(--shadow);
+    }
+    .theme-toggle .moon { display: none; }
+    :root.light .theme-toggle .moon { display: block; }
+    :root.light .theme-toggle .sun { display: none; }
+    .hero { text-align: center; margin-bottom: 28px; }
+    h1 {
+      margin: 0 0 8px;
+      font-size: clamp(28px, 5vw, 40px);
+      letter-spacing: -0.02em;
+      line-height: 1.2;
+    }
+    .lead { margin: 0 auto 18px; max-width: 480px; color: var(--text-secondary); }
+    .host-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: 7px 8px 7px 14px;
+      border: 1px solid var(--border-color);
+      border-radius: 999px;
+      background: var(--bg-card);
+      backdrop-filter: blur(var(--card-blur));
+      box-shadow: var(--shadow);
+      font-size: 14px;
+    }
+    .host-pill code { font-size: 13px; color: var(--text-primary); }
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #24c660;
+      box-shadow: 0 0 0 4px rgba(36, 198, 96, 0.18);
+      flex: none;
+    }
+    .mini-copy {
+      border: 0;
+      border-radius: 999px;
+      padding: 4px 12px;
+      background: rgba(165, 137, 225, 0.16);
+      color: var(--accent);
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .search {
+      display: flex;
+      max-width: 600px;
+      margin: 22px auto 0;
+      gap: 8px;
+    }
+    .search input {
+      flex: 1;
+      min-width: 0;
+      padding: 12px 16px;
+      border: 1px solid var(--border-color);
+      border-radius: 12px;
+      background: var(--bg-card);
+      color: var(--text-primary);
+      font-size: 15px;
+      outline: none;
+      backdrop-filter: blur(var(--card-blur));
+    }
+    .search input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(165, 137, 225, 0.2); }
+    .search input::placeholder { color: var(--text-muted); }
+    .search button {
+      display: grid;
+      place-items: center;
+      width: 48px;
+      flex: none;
+      border: 1px solid var(--border-color);
+      border-radius: 12px;
+      background: var(--bg-card);
+      color: var(--text-primary);
+      cursor: pointer;
+      backdrop-filter: blur(var(--card-blur));
+    }
+    .search button:hover { border-color: var(--accent); color: var(--accent); }
+    .search-hint { margin: 10px 0 0; font-size: 12px; color: var(--text-muted); }
+    .card {
+      margin-top: 18px;
+      padding: 22px;
+      border: 1px solid var(--border-color);
+      border-radius: 16px;
+      background: var(--bg-card);
+      backdrop-filter: blur(var(--card-blur));
+      box-shadow: var(--shadow);
+    }
+    .step {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin: 0 0 14px;
+      font-size: 17px;
+    }
+    .step .num {
+      display: inline-grid;
+      place-items: center;
+      width: 26px;
+      height: 26px;
+      flex: none;
+      border-radius: 8px;
+      background: rgba(165, 137, 225, 0.18);
+      color: var(--accent);
+      font-size: 13px;
+      font-weight: 700;
+    }
+    .hint { margin: 0 0 12px; color: var(--text-secondary); font-size: 14px; }
+    pre {
+      position: relative;
+      margin: 0 0 12px;
+      padding: 16px 72px 16px 16px;
+      border: 1px solid var(--border-color);
+      border-radius: 12px;
+      background: var(--code-bg);
+      color: #e5edf9;
+      overflow-x: auto;
+      font-size: 13px;
+      line-height: 1.7;
+    }
+    pre:last-child { margin-bottom: 0; }
+    code {
+      font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+      font-size: 0.95em;
+    }
+    .copy-button {
+      position: absolute;
+      top: 10px;
+      right: 10px;
+      padding: 4px 9px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 7px;
+      background: rgba(255, 255, 255, 0.08);
+      color: #cbd5e1;
+      font-size: 12px;
+      cursor: pointer;
+      opacity: 0.55;
+      transition: opacity 0.2s ease;
+    }
+    pre:hover .copy-button, .copy-button:focus-visible { opacity: 1; }
+    .examples { display: grid; gap: 8px; }
+    .example {
+      width: 100%;
+      padding: 10px 12px;
+      text-align: left;
+      border: 1px solid var(--border-color);
+      border-radius: 10px;
+      background: var(--bg-card-inner);
+      color: var(--text-secondary);
+      font-family: "SFMono-Regular", Consolas, monospace;
+      font-size: 12px;
+      cursor: pointer;
+      overflow-wrap: anywhere;
+    }
+    .example:hover { border-color: var(--accent); color: var(--text-primary); }
+    footer {
+      margin-top: 32px;
+      text-align: center;
+      color: var(--text-muted);
+      font-size: 13px;
+    }
+    footer a { color: var(--accent); text-decoration: none; }
+    footer a:hover { text-decoration: underline; }
+    .sep { margin: 0 8px; opacity: 0.5; }
++    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(14px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes panelIn {
+      from { opacity: 0; transform: translateY(-6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes detailIn {
+      from { opacity: 0; transform: translateY(-4px) scale(0.99); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    @keyframes pop {
+      0% { transform: scale(1); }
+      45% { transform: scale(1.06); }
+      100% { transform: scale(1); }
+    }
+    @keyframes bgFloat {
+      from { transform: scale(1.02); }
+      to { transform: scale(1.06); }
+    }
+    @keyframes dotPulse {
+      0%, 100% { box-shadow: 0 0 0 4px rgba(36, 198, 96, 0.18); }
+      50% { box-shadow: 0 0 0 7px rgba(36, 198, 96, 0.05); }
+    }
+    .background-image { animation: bgFloat 26s ease-in-out infinite alternate; }
+    .wrap > * { animation: fadeUp 0.55s cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+    .wrap > *:nth-child(1) { animation-delay: 0.02s; }
+    .wrap > *:nth-child(2) { animation-delay: 0.08s; }
+    .wrap > *:nth-child(3) { animation-delay: 0.14s; }
+    .wrap > *:nth-child(4) { animation-delay: 0.2s; }
+    .wrap > *:nth-child(5) { animation-delay: 0.26s; }
+    .theme-toggle { transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), background 0.25s ease, border-color 0.25s ease; }
+    .theme-toggle:hover { transform: rotate(12deg) scale(1.05); }
+    .theme-toggle:active { transform: scale(0.92); }
+    .card, .info { transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.25s ease, box-shadow 0.25s ease; }
+    .card:hover, .info:hover { transform: translateY(-3px); border-color: rgba(165, 137, 225, 0.38); box-shadow: 0 12px 40px rgba(0, 0, 0, 0.3); }
+    .search input, .search button, .mini-copy, .copy-button, .sr-copy, .example { transition: transform 0.2s ease, border-color 0.2s ease, background 0.2s ease, color 0.2s ease, box-shadow 0.2s ease; }
+    .search button:hover { transform: translateY(-1px); }
+    .search button svg { transition: transform 0.2s ease; }
+    .search button:hover svg { transform: translateX(3px); }
+    .search button:active, .mini-copy:active, .copy-button:active, .sr-copy:active, .example:active { transform: scale(0.96); }
+    .example:hover { transform: translateX(4px); }
+    .sr-item { animation: panelIn 0.35s cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+    .sr-detail { animation: detailIn 0.25s ease; }
+    .search-results:not([hidden]) { animation: panelIn 0.3s ease; }
+    .dot { animation: dotPulse 2.6s ease-in-out infinite; }
+    .is-copied { animation: pop 0.26s ease; }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+      }
+    }
+
+    @media (max-width: 520px) {
+      .wrap { padding-top: 40px; }
+      .card { padding: 18px; }
+      pre { padding-right: 68px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="background-image"></div>
+  <div class="background-overlay"></div>
+  <button id="theme-toggle" class="theme-toggle" type="button" aria-label="切换主题">
+    <span class="sun">☀️</span>
+    <span class="moon">🌙</span>
+  </button>
+  <main class="wrap">
+    <header class="hero">
+      <h1>GitHub 资源加速</h1>
+      <p class="lead">release、archive、raw、API，全部通过 Cloudflare 边缘节点加速。</p>
+      <div class="host-pill">
+        <span class="dot" aria-hidden="true"></span>
+        <code>{host}</code>
+        <button class="mini-copy" type="button" data-copy="{host}">复制</button>
+      </div>
+      <form class="search" id="search-form" autocomplete="off">
+        <input type="text" id="search-input" placeholder="粘贴 GitHub 文件或 API 链接" aria-label="GitHub 链接">
+        <button type="submit" aria-label="加速">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M5 12h14M13 6l6 6-6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </button>
+      </form>
+      <p class="search-hint">带不带 <code>https://</code> 都可以</p>
+    </header>
+
+    <section class="card">
+      <h2 class="step"><span class="num">1</span>直接拼接</h2>
+      <p class="hint">在原链接前加上 <code>https://{host}/</code>：</p>
+      <pre><code>https://{host}/https://github.com/owner/repo/releases/download/v1.0.0/app.zip</code><button class="copy-button" type="button">复制</button></pre>
+    </section>
+
+    <section class="card">
+      <h2 class="step"><span class="num">2</span>支持的链接</h2>
+      <p class="hint">点击示例可填入上方输入框：</p>
+      <div class="examples">
+        <button class="example" type="button" data-url="https://github.com/owner/repo/archive/refs/heads/main.zip">https://github.com/owner/repo/archive/refs/heads/main.zip</button>
+        <button class="example" type="button" data-url="https://github.com/owner/repo/releases/download/v1.0.0/app.zip">https://github.com/owner/repo/releases/download/v1.0.0/app.zip</button>
+        <button class="example" type="button" data-url="https://raw.githubusercontent.com/owner/repo/main/README.md">https://raw.githubusercontent.com/owner/repo/main/README.md</button>
+        <button class="example" type="button" data-url="https://api.github.com/repos/owner/repo">https://api.github.com/repos/owner/repo</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2 class="step"><span class="num">3</span>Git 操作</h2>
+      <p class="hint">clone 时同样把加速地址拼在前面：</p>
+      <pre><code>git clone https://{host}/https://github.com/owner/repo.git</code><button class="copy-button" type="button">复制</button></pre>
+    </section>
+
+    <footer>
+      <a href="https://th-dd.top" target="_blank" rel="noopener">th-dd.top</a>
+      <span class="sep">·</span>
+      <span>Powered by Cloudflare Workers</span>
+      <br>
+      <span>© 2026 叹号大帝</span>
+    </footer>
+  </main>
+  <script>
+    (function () {
+      var root = document.documentElement;
+      var saved = null;
+      try { saved = localStorage.getItem("theme"); } catch (e) {}
+      if (saved === "light") root.classList.add("light");
+      var toggle = document.getElementById("theme-toggle");
+      if (toggle) {
+        toggle.addEventListener("click", function () {
+          var light = root.classList.toggle("light");
+          try { localStorage.setItem("theme", light ? "light" : "dark"); } catch (e) {}
+        });
+      }
+      function copyText(text, button) {
+        function done() {
+          var old = button.textContent;
+          button.textContent = "已复制";
+          button.classList.remove("is-copied");
+          void button.offsetWidth;
+          button.classList.add("is-copied");
+          setTimeout(function () { button.classList.remove("is-copied"); }, 300);
+          setTimeout(function () { button.textContent = old; }, 1600);
+        }
+        function fallback() {
+          var area = document.createElement("textarea");
+          area.value = text;
+          area.style.position = "fixed";
+          area.style.opacity = "0";
+          document.body.appendChild(area);
+          area.select();
+          try { document.execCommand("copy"); } catch (e) {}
+          document.body.removeChild(area);
+          done();
+        }
+        if (navigator.clipboard && window.isSecureContext) {
+          navigator.clipboard.writeText(text).then(done).catch(fallback);
+        } else { fallback(); }
+      }
+      var input = document.getElementById("search-input");
+      var form = document.getElementById("search-form");
+      if (form) {
+        form.addEventListener("submit", function (event) {
+          event.preventDefault();
+          var value = input.value.trim();
+          if (!value) return;
+          window.location.href = "/" + value;
+        });
+      }
+      document.addEventListener("click", function (event) {
+        var button = event.target.closest("button");
+        if (!button) return;
+        if (button.classList.contains("copy-button")) {
+          var code = button.parentElement && button.parentElement.querySelector("code");
+          if (code) copyText(code.textContent, button);
+        } else if (button.classList.contains("mini-copy")) {
+          copyText(button.getAttribute("data-copy") || "", button);
+        } else if (button.classList.contains("example")) {
+          if (input) {
+            input.value = button.getAttribute("data-url") || button.textContent;
+            input.focus();
+          }
+        }
+      });
+    })();
+  </script>
+</body>
+</html>
+
