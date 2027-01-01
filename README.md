@@ -21,7 +21,7 @@
 | Azure SAS 跳转 | ❌ 跟随跳转时仍带原请求头，可能 401 | ✅ 落到 `*.blob.core.windows.net` 时去掉 Authorization / Cookie |
 | 首页 | 外部 `ASSET_URL` 托管 | 内嵌在 `index.js` 里 |
 | 部署形式 | Workers 粘贴、Snippets | 单文件 Worker：Git 集成、粘贴、Wrangler |
-| 体积 | `workers.js` 约 6KB | `index.js` 约 62KB |
+| 体积 | `workers.js` 约 6KB | `index.js` 约 34KB（压缩后） |
 
 取舍：
 
