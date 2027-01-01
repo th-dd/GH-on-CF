@@ -2,43 +2,38 @@
 
 单文件 Cloudflare Worker，用于把 GitHub 资源代理到自己的域名。只需部署 `index.js`，不依赖 D1、KV 或 Durable Object。
 
-## 与原项目的区别
+## 与原项目的对比
 
-主要参考对象是 [hubporg/CF-GitHub-Proxy](https://github.com/hubporg/CF-GitHub-Proxy) 的 `workers.js`（更早来自 [hunshcn/gh-proxy](https://github.com/hunshcn/gh-proxy)）。这里保留“把 GitHub URL 接在代理域名后”的用法，也继续支持 `PREFIX`、`whiteList`、`Config.jsdelivr`、`Config.rewriteAssetRedirect`，但实现已按自己的需求重写。
+主要参考 [hubporg/CF-GitHub-Proxy](https://github.com/hubporg/CF-GitHub-Proxy) 的 `workers.js`（更早来自 [hunshcn/gh-proxy](https://github.com/hunshcn/gh-proxy)）。这里保留“把 GitHub URL 接在代理域名后”的用法，也继续支持 `PREFIX`、`whiteList`、`Config.jsdelivr`、`Config.rewriteAssetRedirect`，但实现已按自己的需求重写。
 
-### 额外支持
+| 能力 | 原项目 | 本项目 |
+| --- | --- | --- |
+| raw / release / archive / gist / LFS / GitHub API | ✅ | ✅ |
+| GitHub Pages | 仅首页指向外部 `ASSET_URL` | ✅ 代理公开 Pages（`*.github.io` 与自定义域名白名单），页面内链接改写为代理地址 |
+| GHCR | ❌ | ✅ `/https://ghcr.io/...` 与 `docker pull <代理域名>/OWNER/IMAGE` |
+| Actions artifacts | ❌ | ✅ 网页工件链接自动转 API zip，API 请求覆盖 `Accept` |
+| GitHub 网页代理 | ❌ | ✅ 仓库首页、issues 等，页面里的 `github.com` 链接改写为代理地址 |
+| Worker 侧 `GITHUB_TOKEN` | ❌（客户端在 URL 里自带） | ✅ 客户端未带 Authorization 时注入，覆盖 API、raw、gist、media、codeload 与下载；私有 release 直链 404 时回查 API |
+| 短路径 | ❌ | ✅ `OWNER/REPO/archive/...`、`OWNER/REPO/raw/...`、`OWNER/REPO/releases/download/...`、`OWNER.github.io/...` |
+| 缓存 | ❌ | ✅ Cloudflare Cache API，raw / codeload / asset / api 分别 TTL |
+| Range 与并发分段 | 单连接透传 | ✅ 缓存命中直接 206；单连接客户端在 Worker 内并发分段回源，失败自动回退 |
+| 保留 `Content-Length` | 透传 | ✅ `FixedLengthStream`，并加 `x-ghp-length` 等辅助头 |
+| Azure SAS 跳转 | ❌ 跟随跳转时仍带原请求头，可能 401 | ✅ 落到 `*.blob.core.windows.net` 时去掉 Authorization / Cookie |
+| 首页 | 外部 `ASSET_URL` 托管 | 内嵌在 `index.js` 里 |
+| 部署形式 | Workers 粘贴、Snippets | 单文件 Worker：Git 集成、粘贴、Wrangler |
+| 体积 | `workers.js` 约 6KB | `index.js` 约 62KB |
 
-- **GitHub Pages**：支持公开 `*.github.io` 和 `PAGES_CUSTOM_HOSTS` 白名单中的自定义域名；Pages HTML 里的本站链接会改写为代理地址，根相对资源请求会按 Referer 指回对应 Pages 主机。
-- **GHCR**：支持 `/https://ghcr.io/...` 和 `docker pull <代理域名>/OWNER/IMAGE`。
-- **Actions artifacts**：`github.com/OWNER/REPO/actions/runs/RUN/artifacts/ID` 会自动转成 API zip；API 请求会把 `Accept` 覆盖为 `application/vnd.github+json`。
-- **GitHub 网页代理**：仓库首页、issues 等页面会反代回来，页面里的 `github.com` 链接改写成代理地址。
-- **Worker 侧 `GITHUB_TOKEN`**：客户端没带 Authorization 时，Worker 会给 API、raw、gist、media、codeload 以及 `github.com` 的 archive/raw/release 下载补 Bearer；私有 release 直链 404 时会再查 API，按同名 asset 走 `application/octet-stream`。
-- **短路径**：支持 `OWNER/REPO/archive/...`、`OWNER/REPO/raw/...`、`OWNER/REPO/releases/download/...` 和 `OWNER.github.io/...`。
-- **缓存、Range 和并发分段**：使用 Cloudflare Cache API 缓存，raw / codeload / asset / api 的 TTL 可分别配置；Range 命中缓存直接返回 206；单连接客户端可在 Worker 内并发分段回源。
-- **下载兼容性**：用 `FixedLengthStream` 保留 `Content-Length`，增加 `x-ghp-length` 等辅助头，兼容按大小分段下载的客户端。
-- **Azure SAS 跳转**：跟踪签名资源跳转时，转到 `*.blob.core.windows.net` 会去掉 Authorization/Cookie，避免 401。
+取舍：
 
-### 好用在哪
-
-- **单文件，不依赖外置首页**：首页和样式都内嵌在 `index.js`；原项目首页放在外部 `ASSET_URL`。因此只需要部署一个文件。
-- **大文件下载更稳**：支持 Range 206、并发分段回源并保留 `Content-Length`，比原项目直接透传单连接更适合容易被下载器中断的场景。
-- **少一次跳转**：archive 直接改写到 codeload，`blob` 直接改写到 raw 主机；签名 CDN 跳转默认在 Worker 内跟随。
-- **重复请求更省**：raw、源码归档、release 资产和 API 都可以走 Cache API，减少回源和 API 配额消耗。
-- **私有资源更省事**：配置一次 `GITHUB_TOKEN`，客户端不用在每个 URL 里带 token；私有 release 404 还有 API 回退。
-- **一个域名覆盖更多场景**：GitHub 文件、API、网页、Pages、GHCR 共用同一入口。
-- **配置集中**：缓存 TTL、并发分段、jsDelivr、Pages 域名白名单都在 `index.js` 顶部。
-
-### 差异与取舍
-
-- 首页内嵌使 `index.js` 约 63KB（原 `workers.js` 约 7KB）。
-- Worker 侧 Token 只在客户端未提供 Authorization 时注入；共享 Token 意味着知道链接即可访问对应私有资源。
-- 私有 Pages、私有仓库网页和 npm registry 仍不支持，见“已知限制”。
+- 首页内嵌让 `index.js` 体积更大，换来只需部署一个文件。
+- Worker 侧 Token 只在客户端未带 Authorization 时注入；共享 Token 意味着知道链接就能访问对应的私有资源。
+- 私有 Pages、私有仓库网页和 npm registry 仍不支持，见[已知限制](#已知限制)。
 
 ## 支持范围
 
 - 文件与下载：raw / gist / LFS media、release 资产、源码 archive、codeload
 - GitHub API、Actions artifacts（网页工件链接会自动改写）
-- GitHub 网页代理（仓库首页、issues 等），页面里的 github.com 链接会改写为代理地址
+- GitHub 网页代理（仓库首页、issues 等），页面里的 `github.com` 链接会改写为代理地址
 - GitHub Pages 公开站点（`*.github.io`）及 `PAGES_CUSTOM_HOSTS` 白名单里的自定义域名
 - GHCR：`/https://ghcr.io/...` 和 `docker pull <代理域名>/OWNER/IMAGE`
 - Range 请求、单连接客户端并发分段回源、Cloudflare Cache API 缓存
@@ -115,6 +110,7 @@ Token 是 Worker 的全局绑定，客户端未提供 Authorization 时由 Worke
 - `Config.cache`：Cache API 缓存开关与各类型缓存秒数。
 - `Config.parallel`：单连接客户端的并发分段回源；失败会自动回退单连接。
 - `Config.jsdelivr`：是否把 `github.com/OWNER/REPO/blob/...` 跳到 jsDelivr。
+- `whiteList`：只放行路径里包含指定字符串的请求，留空表示全部放行。
 
 ## 使用示例
 
