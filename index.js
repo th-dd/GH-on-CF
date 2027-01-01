@@ -1301,6 +1301,16 @@ async function pageHandler(req, pathname) {
         body: (req.method === 'GET' || req.method === 'HEAD') ? undefined : req.body,
     })
     const resHdr = new Headers(res.headers)
+    if (res.status === 404) {
+        // GitHub 页面不存在时统一跳到自定义 404 页
+        return new Response(null, {
+            status: 302,
+            headers: {
+                location: 'https://s.th-dd.top/404',
+                'access-control-allow-origin': '*',
+            },
+        })
+    }
     if (typeof resHdr.getSetCookie === 'function') {
         const cookies = resHdr.getSetCookie()
         if (cookies.length) {
