@@ -207,6 +207,24 @@ function toArtifactApiUrl(urlStr) {
 }
 
 /**
+ * GitHub 提交检查日志页
+ * github.com/owner/repo/commit/sha/checks/check_id/logs
+ * 网页日志需要登录（匿名访问 404）；Actions 的 check id 就是 job id，转成 job logs API 文本。
+ * @param {string} urlStr
+ * @returns {string | null}
+ */
+function toCheckLogsApiUrl(urlStr) {
+    const s = /^https?:\/\//i.test(urlStr) ? urlStr : 'https://github.com/' + urlStr.replace(/^\/+/, '')
+    const u = newUrl(s)
+    if (!u || (u.hostname !== 'github.com' && u.hostname !== 'www.github.com')) return null
+    const m = /^\/([^/]+)\/([^/]+)\/commit\/[^/]+\/checks\/([^/]+)\/logs\/?$/.exec(u.pathname)
+    if (!m) return null
+    return 'https://api.github.com/repos/' + encodeURIComponent(m[1])
+        + '/' + encodeURIComponent(m[2]) + '/actions/jobs/'
+        + encodeURIComponent(m[3]) + '/logs'
+}
+
+/**
  * 把 ghcr.io 链接或容器注册表根路径 /v2/... 转成 GHCR 上游地址。
  * 支持 ghp.th-dd.top/https://ghcr.io/... 和 docker pull ghp.th-dd.top/OWNER/IMAGE。
  * @param {string} path
@@ -795,6 +813,9 @@ async function fetchHandler(e) {
     }
     // 短路径下载统一走文件代理，避免落进页面兜底分支
     path = normalizeShortPath(path)
+    // GitHub 提交检查日志页转成 API job logs 文本，避免匿名访问页面拿到 404
+    const checkLogsApiUrl = toCheckLogsApiUrl(path)
+    if (checkLogsApiUrl) return httpHandler(req, checkLogsApiUrl, e)
     // GitHub 网页工件链接转成 API zip，避免走页面分支拿到 404
     const artifactApiUrl = toArtifactApiUrl(path)
     if (artifactApiUrl) return httpHandler(req, artifactApiUrl, e)

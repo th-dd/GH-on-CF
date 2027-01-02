@@ -12,6 +12,7 @@ Cloudflare Worker，用于把 GitHub 资源代理到自己的域名。前端首�
 | GitHub Pages | 仅首页指向外部 `ASSET_URL` | ✅ 代理公开 Pages（`*.github.io` 与自定义域名白名单），页面内链接改写为代理地址 |
 | GHCR | ❌ | ✅ `/https://ghcr.io/...` 与 `docker pull <代理域名>/OWNER/IMAGE` |
 | Actions artifacts | ❌ | ✅ 网页工件链接自动转 API zip，API 请求覆盖 `Accept` |
+| Actions 日志 | ❌ | ✅ 提交检查日志页 `/commit/SHA/checks/ID/logs` 自动转 API job logs 文本 |
 | GitHub 网页代理 | ❌ | ✅ 仓库首页、issues 等，页面里的 `github.com` 链接改写为代理地址 |
 | Worker 侧 `GITHUB_TOKEN` | ❌（客户端在 URL 里自带） | ✅ 客户端未带 Authorization 时注入，覆盖 API、raw、gist、media、codeload 与下载；私有 release 直链 404 时回查 API |
 | 短路径 | ❌ | ✅ `OWNER/REPO/archive/...`、`OWNER/REPO/raw/...`、`OWNER/REPO/releases/download/...`、`OWNER.github.io/...` |
@@ -32,7 +33,7 @@ Cloudflare Worker，用于把 GitHub 资源代理到自己的域名。前端首�
 ## 支持范围
 
 - 文件与下载：raw / gist / LFS media、release 资产、源码 archive、codeload
-- GitHub API、Actions artifacts（网页工件链接会自动改写）
+- GitHub API、Actions artifacts（网页工件链接会自动改写）、Actions 日志（`/commit/SHA/checks/ID/logs` 自动转 API job logs）
 - GitHub 网页代理（仓库首页、issues 等），页面里的 `github.com` 链接会改写为代理地址
 - GitHub Pages 公开站点（`*.github.io`）及 `PAGES_CUSTOM_HOSTS` 白名单里的自定义域名
 - GHCR：`/https://ghcr.io/...` 和 `docker pull <代理域名>/OWNER/IMAGE`
